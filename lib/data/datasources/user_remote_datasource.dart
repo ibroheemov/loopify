@@ -44,6 +44,7 @@ class UserRemoteDatasourceImpl implements UserRemoteDatasource {
             'createdAt': habit.createdAt.toIso8601String(),
             'goal': habit.goal.toJson(),
             'weekdays': habit.weekdays.toJson(),
+            'reminder': habit.reminder.toJson(),
           },
         );
       }
@@ -85,15 +86,23 @@ class UserRemoteDatasourceImpl implements UserRemoteDatasource {
 
     final userRef = firestore.collection('users').doc(user.uid);
 
-    // Clear existing local data (optional)
-    habitsBox.clear();
-    logsBox.clear();
+    // Fetch everything from the cloud first. Only once both reads have
+    // succeeded do we touch local data, so a network failure here never
+    // costs the user their local habits/logs.
+    final habitSnap = await userRef.collection('habits').get();
+    final logSnap = await userRef.collection('habit_logs').get();
+
+    if (habitSnap.docs.isEmpty && logSnap.docs.isEmpty) {
+      throw Exception("No backup found for this account");
+    }
+
+    await habitsBox.clear();
+    await logsBox.clear();
 
     // Restore habits
-    final habitSnap = await userRef.collection('habits').get();
     for (var doc in habitSnap.docs) {
       final data = doc.data();
-      habitsBox.put(
+      await habitsBox.put(
         data['id'],
         Habit(
           id: data['id'],
@@ -109,10 +118,9 @@ class UserRemoteDatasourceImpl implements UserRemoteDatasource {
     }
 
     // Restore logs
-    final logSnap = await userRef.collection('habit_logs').get();
     for (var doc in logSnap.docs) {
       final data = doc.data();
-      logsBox.add(HabitLog(
+      await logsBox.add(HabitLog(
         habitId: data['habitId'],
         completedAt: DateTime.parse(data['completedAt']),
         progress: data['progress'],
