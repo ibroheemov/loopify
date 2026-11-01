@@ -13,6 +13,18 @@ abstract class UserRemoteDatasource {
   Future<void> backup();
   Future<void> restore();
   Future<Timestamp?> lastBackupTime();
+  Future<void> deleteAccount();
+}
+
+/// Thrown when Firebase refuses to delete the account because the user's
+/// sign-in session is too old; the caller must sign in again before retrying.
+class RequiresRecentLoginException implements Exception {
+  final String message;
+  RequiresRecentLoginException(
+      [this.message = 'Please sign out and sign back in, then try again.']);
+
+  @override
+  String toString() => message;
 }
 
 class UserRemoteDatasourceImpl implements UserRemoteDatasource {
@@ -145,6 +157,53 @@ class UserRemoteDatasourceImpl implements UserRemoteDatasource {
       final lastBackupTime = snapshot.data()?['lastBackupTime'] as Timestamp?;
       return lastBackupTime;
     } catch (e) {
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw Exception("User not signed in");
+
+    final firestore = FirebaseFirestore.instance;
+    final userRef = firestore.collection('users').doc(user.uid);
+
+    // Best-effort cleanup of this user's cloud-backed-up data. We still
+    // delete the auth account below even if this fails (e.g. offline),
+    // since the account itself is what Apple's guidelines require we let
+    // the user remove.
+    try {
+      final habitsSnap = await userRef.collection('habits').get();
+      final logsSnap = await userRef.collection('habit_logs').get();
+
+      final refsToDelete = [
+        ...habitsSnap.docs.map((d) => d.reference),
+        ...logsSnap.docs.map((d) => d.reference),
+        userRef.collection('backup').doc('metadata'),
+        userRef,
+      ];
+
+      // Firestore batches are capped at 500 writes, so chunk large accounts.
+      const chunkSize = 450;
+      for (var i = 0; i < refsToDelete.length; i += chunkSize) {
+        final chunk = refsToDelete.skip(i).take(chunkSize);
+        final batch = firestore.batch();
+        for (final ref in chunk) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+    } catch (_) {
+      // Swallow cleanup errors; account deletion below is what matters most.
+    }
+
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') {
+        throw RequiresRecentLoginException();
+      }
       rethrow;
     }
   }

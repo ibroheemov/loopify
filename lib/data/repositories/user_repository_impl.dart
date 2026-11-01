@@ -38,4 +38,16 @@ class UserRepositoryImpl implements UserRepository {
       return Left(RestoreFailure(e.toString()));
     }
   }
+
+  @override
+  Future<Either<Failure, void>> deleteAccount() async {
+    try {
+      await userRemoteDataSource.deleteAccount();
+      return Right(null);
+    } on RequiresRecentLoginException catch (e) {
+      return Left(DeleteAccountFailure(e.toString(), true));
+    } catch (e) {
+      return Left(DeleteAccountFailure(e.toString()));
+    }
+  }
 }

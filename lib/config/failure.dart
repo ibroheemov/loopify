@@ -27,3 +27,14 @@ class IsUserInChallenge extends Failure {
 class ServerFailure extends Failure {
   const ServerFailure([super.message = 'ServerFailure']);
 }
+
+class DeleteAccountFailure extends Failure {
+  final bool requiresRecentLogin;
+
+  const DeleteAccountFailure(
+      [super.message = 'Failed to delete account',
+      this.requiresRecentLogin = false]);
+
+  @override
+  List<Object?> get props => [message, requiresRecentLogin];
+}
