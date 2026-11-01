@@ -6,4 +6,5 @@ abstract class UserRepository {
   Future<Either<Failure, void>> restore();
   Future<Either<Failure, void>> backup();
   Future<Either<Failure, Timestamp?>> lastBackupTime();
+  Future<Either<Failure, void>> deleteAccount();
 }

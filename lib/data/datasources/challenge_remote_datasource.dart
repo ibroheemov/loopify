@@ -253,7 +253,7 @@ class ChallengeRemoteDatasourceImpl extends ChallengeRemoteDatasource {
           transaction.set(
             participantRef,
             {
-              'totalProgress': FieldValue.increment(10),
+              'totalProgress': FieldValue.increment(params.progress),
             },
             SetOptions(merge: true),
           );

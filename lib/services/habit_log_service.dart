@@ -100,6 +100,7 @@ class HabitLogService {
   static bool isHabitCompleted(String habitId, DateTime date) {
     final box = _box;
     final isCompleted = box.values.any((d) =>
+        d.habitId == habitId &&
         d.completedAt.year == date.year &&
         d.completedAt.month == date.month &&
         d.completedAt.day == date.day);

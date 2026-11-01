@@ -1,5 +1,7 @@
+import 'package:betterloop/config/failure.dart';
 import 'package:betterloop/constants/general_icons.dart';
 import 'package:betterloop/features/settings/providers/backup_notifier.dart';
+import 'package:betterloop/features/settings/providers/delete_account_notifier.dart';
 import 'package:betterloop/features/settings/widgets/choose_themes.dart';
 import 'package:betterloop/features/settings/widgets/last_backup_time.dart';
 import 'package:betterloop/features/settings/widgets/single_setting_container.dart';
@@ -68,14 +70,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
+  void listenForDeleteAccountNotifier() {
+    ref.listen<AsyncValue<void>>(deleteAccountNotifierProvider, (prev, next) {
+      final notifier = ref.read(deleteAccountNotifierProvider.notifier);
+      if (!notifier.hasTriggeredDelete) return;
+
+      next.whenOrNull(
+        data: (_) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Account deleted ✅')),
+          );
+        },
+        error: (error, _) {
+          final message = error is DeleteAccountFailure &&
+                  error.requiresRecentLogin
+              ? 'Please sign out, sign back in, then try again.'
+              : 'Delete failed ❌: ${error.toString()}';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+        },
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     listenForNotifier();
     listenForBackupNotifier();
+    listenForDeleteAccountNotifier();
     final textTheme = Theme.of(context).textTheme;
     final user = FirebaseAuth.instance.currentUser;
     final backupState = ref.watch(backupNotifierProvider);
     final restoreState = ref.watch(restoreNotifierProvider);
+    final deleteAccountState = ref.watch(deleteAccountNotifierProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -176,6 +205,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               AppInfoSection(),
               SizedBox(height: AppSpacing.lg),
               SupportSection(),
+              if (user != null) ...[
+                SizedBox(height: AppSpacing.lg),
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.md),
+                  child: Text(
+                    "Account".toUpperCase(),
+                    style: textTheme.titleMedium,
+                  ),
+                ),
+                SizedBox(height: AppSpacing.sm),
+                AppCard(
+                  padding: EdgeInsets.all(0),
+                  child: SingleSettingContainer(
+                    onTap: deleteAccountState.isLoading
+                        ? null
+                        : () => _confirmDeleteAccount(user),
+                    icondata: Icons.delete_forever,
+                    title: "Delete account",
+                    rightContent: deleteAccountState.isLoading
+                        ? CupertinoActivityIndicator(radius: 12)
+                        : null,
+                  ),
+                ),
+              ],
               SizedBox(height: AppSpacing.lg),
             ],
           ),
@@ -243,4 +296,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     Navigator.pop(context);
     setState(() {});
   }
+
+  void _confirmDeleteAccount(User user) {
+    showDialog<String>(
+      context: context,
+      builder: (BuildContext context) => AppDialog(
+        title: deleteAccountDialogTitle,
+        content: deleteAccountDialogContent,
+        onConfirm: () {
+          Navigator.pop(context);
+          ref.read(deleteAccountNotifierProvider.notifier).deleteAccount();
+        },
+      ),
+    );
+  }
+
+  static const deleteAccountDialogTitle = 'Delete your account?';
+
+  static const deleteAccountDialogContent =
+      'This permanently deletes your account and cloud backup and cannot be undone. Habits already on this device will not be affected.';
 }

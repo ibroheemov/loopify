@@ -34,9 +34,9 @@ class _HabitCounterState extends ConsumerState<HabitCounter> {
     setState(() {
       if (current < target) current++;
     });
-    if (habit.isChallenge && current % 10 == 0) {
+    if (habit.isChallenge) {
       ref.read(counterNotifierProvider.notifier).updateProgress(
-          UpdateProgressParams(challengeId: habit.id, progress: 10));
+          UpdateProgressParams(challengeId: habit.id, progress: 1));
     }
   }
 
